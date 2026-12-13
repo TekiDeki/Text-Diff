@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Diff - TekiDeki</title>
+<meta name="description" content="Compare two texts side by side. Single file, offline, no upload.">
+<meta name="color-scheme" content="dark light">
+<style>
+  :root { --bg: #0b0f19; --fg: #e5e7eb; --muted: #94a3b8; --accent: #38bdf8; --card: #111827; --border: #1f2937; --ok: #22c55e; --err: #f87171; --input: #1f2937; }
+  .light { --bg: #f8fafc; --fg: #0f172a; --muted: #475569; --accent: #0ea5e9; --card: #ffffff; --border: #cbd5e1; --ok: #15803d; --err: #dc2626; --input: #ffffff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  body { line-height: 1.5; }
+  a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  header { padding: 1.5rem 1rem; border-bottom: 1px solid var(--border); background: var(--card); position: sticky; top: 0; z-index: 10; }
+  .header-inner { max-width: 900px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 1.125rem; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); font-size: 0.875rem; margin-top: 0.125rem; }
+  .controls { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; flex-wrap: wrap; }
+  .theme-toggle { background: none; border: 1px solid var(--border); color: var(--fg); padding: 0.4rem 0.6rem; border-radius: 0.5rem; cursor: pointer; font-size: 0.875rem; }
+  .theme-toggle:hover { background: var(--border); }
+  main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  .pane { display: flex; flex-direction: column; gap: 0.5rem; }
+  .pane-header { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--muted); font-weight: 500; }
+  textarea { flex: 1; min-height: 400px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875rem; background: var(--input); color: var(--fg); border: 1px solid var(--border); border-radius: 0.625rem; padding: 0.75rem; resize: vertical; outline: none; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,0.2); }
+  .diff-line { display: flex; gap: 0.25rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8125rem; line-height: 1.4; border-bottom: 1px solid var(--border); }
+  .diff-line:last-child { border-bottom: none; }
+  .diff-num { width: 2rem; flex-shrink: 0; padding: 0.25rem 0.5rem; color: var(--muted); text-align: right; user-select: none; }
+  .diff-content { flex: 1; padding: 0.25rem 0.5rem; white-space: pre-wrap; word-wrap: break-word; }
+  .diff-added { background: rgba(34,197,94,0.15); color: var(--ok); }
+  .diff-removed { background: rgba(248,113,113,0.15); color: var(--err); text-decoration: line-through; }
+  .diff-unchanged { color: var(--fg); }
+  .diff-word-added { background: var(--ok); color: #000; padding: 0 0.125rem; border-radius: 0.125rem; }
+  .diff-word-removed { background: var(--err); color: #fff; padding: 0 0.125rem; border-radius: 0.125rem; text-decoration: line-through; }
+  .stats { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; padding: 0.75rem 1rem; margin-top: 0.5rem; font-size: 0.875rem; color: var(--muted); display: flex; gap: 1rem; flex-wrap: wrap; }
+  .btn-row { grid-column: 1 / -1; display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+  button { background: var(--accent); color: #000; border: none; padding: 0.625rem 1rem; border-radius: 0.625rem; font-weight: 600; cursor: pointer; font-size: 0.9375rem; }
+  button:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: var(--border); color: var(--fg); }
+  footer { grid-column: 1 / -1; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .hint { font-size: 0.8125rem; color: var(--muted); margin-top: 0.25rem; grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>Text Diff</h1>
+        <div class="subtitle">Compare two texts side by side - no upload, no server.</div>
+      </div>
+      <div class="controls">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">&#9728;</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="pane">
+      <div class="pane-header"><span id="leftLabel">Original</span><button id="copyLeft">Copy</button></div>
+      <textarea id="left" placeholder="Paste original text here..."></textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-header"><span id="rightLabel">Modified</span><button id="copyRight">Copy</button></div>
+      <textarea id="right" placeholder="Paste modified text here..."></textarea>
+    </div>
+    <div class="stats" id="stats">-</div>
+    <div id="diffOutput"></div>
+    <div class="btn-row">
+      <button class="secondary" id="swapBtn">Swap sides</button>
+      <button class="secondary" id="clearBtn">Clear both</button>
+    </div>
+  </main>
+  <footer>
+    <div>TekiDeki - small, fast web tools. Privacy first.</div>
+    <div style="margin-left:auto;">
+      <a href="https://paypal.me/TekiDeki" target="_blank" rel="noopener">Sponsor</a>
+    </div>
+  </footer>
+
+<script>
+(function() {
+  'use strict';
+
+  var left = document.getElementById('left');
+  var right = document.getElementById('right');
+  var diffOutput = document.getElementById('diffOutput');
+  var stats = document.getElementById('stats');
+
+  function escapeHtml(text) {
+    return text.replace(/[&<>"']/g, function(c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c];
+    });
+  }
+
+  function wordDiff(a, b) {
+    var wordsA = a.split(/(\s+)/);
+    var wordsB = b.split(/(\s+)/);
+    var m = wordsA.length, n = wordsB.length;
+    var dp = [];
+    for (var i = 0; i <= m; i++) dp[i] = [];
+    for (var i = 0; i <= m; i++) {
+      for (var j = 0; j <= n; j++) {
+        if (i === 0) dp[i][j] = j;
+        else if (j === 0) dp[i][j] = i;
+        else if (wordsA[i-1] === wordsB[j-1]) dp[i][j] = dp[i-1][j-1];
+        else dp[i][j] = 1 + Math.min(dp[i-1][j], dp[i][j-1]);
+      }
+    }
+    var resA = [], resB = [];
+    var i = m, j = n;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && wordsA[i-1] === wordsB[j-1]) {
+        resA.unshift({w: wordsA[i-1], type: 'equal'});
+        resB.unshift({w: wordsB[j-1], type: 'equal'});
+        i--; j--;
+      } else if (j > 0 && (i === 0 || dp[i][j-1] <= dp[i-1][j])) {
+        resA.unshift({w: '', type: 'added'});
+        resB.unshift({w: wordsB[j-1], type: 'added'});
+        j--;
+      } else {
+        resA.unshift({w: wordsA[i-1], type: 'removed'});
+        resB.unshift({w: '', type: 'removed'});
+        i--;
+      }
+    }
+    return {a: resA, b: resB, distance: dp[m][n]};
+  }
+
+  function renderDiff() {
+    var a = left.value;
+    var b = right.value;
+    var result = wordDiff(a, b);
+
+    var linesA = result.a;
+    var linesB = result.b;
+    var maxLen = Math.max(linesA.length, linesB.length);
+
+    var html = '';
+    var added = 0, removed = 0, equal = 0;
+
+    for (var k = 0; k < maxLen; k++) {
+      var la = linesA[k] || {w: '', type: 'equal'};
+      var lb = linesB[k] || {w: '', type: 'equal'};
+
+      if (la.type === 'equal' && lb.type === 'equal') {
+        equal++;
+        html += '<div class="diff-line diff-unchanged">';
+        html += '<div class="diff-num">' + (k+1) + '</div>';
+        html += '<div class="diff-content">' + escapeHtml(la.w) + '</div>';
+        html += '</div>';
+      } else {
+        if (la.type === 'removed') removed++;
+        if (lb.type === 'added') added++;
+        if (la.w) {
+          html += '<div class="diff-line diff-removed">';
+          html += '<div class="diff-num">-</div>';
+          html += '<div class="diff-content"><span class="diff-word-removed">' + escapeHtml(la.w) + '</span></div>';
+          html += '</div>';
+        }
+        if (lb.w) {
+          html += '<div class="diff-line diff-added">';
+          html += '<div class="diff-num">+</div>';
+          html += '<div class="diff-content"><span class="diff-word-added">' + escapeHtml(lb.w) + '</span></div>';
+          html += '</div>';
+        }
+      }
+    }
+
+    diffOutput.innerHTML = html;
+    stats.textContent = added + ' added, ' + removed + ' removed, ' + equal + ' unchanged (' + result.distance + ' edits)';
+  }
+
+  function copy(side) {
+    var el = side === 'left' ? left : right;
+    var text = el.value;
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(function() {
+      var btn = document.getElementById(side === 'left' ? 'copyLeft' : 'copyRight');
+      var old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(function() { btn.textContent = 'Copy'; }, 1200);
+    });
+  }
+
+  function clear() {
+    left.value = '';
+    right.value = '';
+    renderDiff();
+  }
+
+  function swap() {
+    var tmp = left.value;
+    left.value = right.value;
+    right.value = tmp;
+    renderDiff();
+  }
+
+  left.addEventListener('input', renderDiff);
+  right.addEventListener('input', renderDiff);
+  document.getElementById('copyLeft').addEventListener('click', function() { copy('left'); });
+  document.getElementById('copyRight').addEventListener('click', function() { copy('right'); });
+  document.getElementById('swapBtn').addEventListener('click', swap);
+  document.getElementById('clearBtn').addEventListener('click', clear);
+  document.getElementById('themeToggle').addEventListener('click', function() {
+    document.documentElement.classList.toggle('light');
+  });
+
+  renderDiff();
+})();
+</script>
+</body>
+</html>
