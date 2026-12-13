@@ -13,7 +13,7 @@ Source: https://github.com/TekiDeki/Text-Diff
 - Word-level and character-level diff
 - Copy either side to clipboard
 - Dark / light theme toggle
-- Works offline — everything runs in your browser
+- Works offline - everything runs in your browser
 - No upload, no server, no tracking
 
 ## Usage
